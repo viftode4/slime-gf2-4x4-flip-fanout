@@ -1,0 +1,32 @@
+name: gf2-4x4-s49-plus-fanout
+on:
+  workflow_dispatch:
+  push:
+    branches: [s49-plus]
+permissions:
+  contents: read
+jobs:
+  descend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        seed: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]
+    steps:
+      - uses: actions/checkout@v4
+      - run: gcc -O3 -DMAXS=20000 -o flipN flipN.c
+      - name: flip from Strassen-squared rank 49, plus-transitions, target 47
+        run: |
+          mkdir -p out
+          timeout 330m ./flipN 47 ${{ matrix.seed }} 10000000000 2000000 out/seed${{ matrix.seed }} 100000 seeds/strassen49.txt 2> out/log_seed${{ matrix.seed }}.txt || true
+          tail -3 out/log_seed${{ matrix.seed }}.txt
+      - name: verify any witness with the stdlib checker
+        run: |
+          for f in out/seed*_r*_s*.txt; do [ -e "$f" ] && python3 -I verify_scheme.py "$f" | tee -a out/verify.txt; done || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seed-${{ matrix.seed }}
+          path: out/
