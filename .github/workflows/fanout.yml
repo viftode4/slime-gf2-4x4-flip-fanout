@@ -1,0 +1,32 @@
+name: gf2-4x4-flip-fanout
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  descend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        seed: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]
+    steps:
+      - uses: actions/checkout@v4
+      - run: gcc -O3 -DMAXS=20000 -o pool pool.c
+      - name: descend to target 47 on a 1e10 flip budget
+        run: |
+          mkdir -p out
+          timeout 330m ./pool 4 ${{ matrix.seed }} 20000 1000000 47 out/seed${{ matrix.seed }} 10000000000 2> out/log_seed${{ matrix.seed }}.txt || true
+          tail -3 out/log_seed${{ matrix.seed }}.txt
+      - name: verify any witness with the stdlib checker
+        run: |
+          for f in out/seed*_r*_s*.txt; do [ -e "$f" ] && python3 -I verify_scheme.py "$f" | tee -a out/verify.txt; done || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seed-${{ matrix.seed }}
+          path: out/
